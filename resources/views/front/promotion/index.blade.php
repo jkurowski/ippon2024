@@ -77,8 +77,8 @@
             ['label' => $page->title ?: ($L == 'pl' ? 'Rabaty' : 'Discounts'), 'url' => null],
         ],
         'lead'   => $L == 'pl'
-                        ? 'Zniżki dla tych, którzy budują z nami więcej niż jedno mieszkanie.'
-                        : 'Discounts for those who build more than one apartment with us.',
+                        ? 'Zniżki dla tych, którzy budują z nami więcej niż mieszkanie.'
+                        : 'Discounts for those who build more than a home with us.',
         'image'  => ($page->file_header && is_file(public_path('uploads/header/'.$page->file_header)))
                         ? asset('uploads/header/'.$page->file_header) : null,
     ])
