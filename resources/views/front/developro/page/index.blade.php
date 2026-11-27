@@ -66,5 +66,39 @@
 @push('scripts')
     <script type="text/javascript">
         AOS.init({disable: 'mobile'});
+
+        /* Piktogramy Slow (.slow-icon w tresci z CMS-u) -> karuzela.
+           Tresc zostaje w CMS-ie bez zmian: dopisywanie/usuwanie ikon dalej dziala. */
+        $(function () {
+            var $icons = $('#page-content .slow-icon');
+            if ($icons.length < 2) return;
+
+            var start = function () {
+                $icons.wrapAll('<div class="slow-icons-carousel"></div>')
+                    .parent()
+                    .slick({
+                        infinite: true,
+                        slidesToShow: 6,
+                        slidesToScroll: 1,
+                        arrows: false,
+                        dots: true,
+                        autoplay: true,
+                        autoplaySpeed: 3000,
+                        responsive: [
+                            { breakpoint: 1400, settings: { slidesToShow: 5 } },
+                            { breakpoint: 1200, settings: { slidesToShow: 4 } },
+                            { breakpoint: 800,  settings: { slidesToShow: 3 } },
+                            { breakpoint: 480,  settings: { slidesToShow: 2 } }
+                        ]
+                    });
+            };
+
+            /* sliCk laduje sie tylko z galeria [galeria] w tresci */
+            if ($.fn.slick) {
+                start();
+            } else {
+                $.ajax({ url: '{{ asset('js/slick.min.js') }}', dataType: 'script', cache: true }).done(start);
+            }
+        });
     </script>
 @endpush

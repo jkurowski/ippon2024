@@ -6059,6 +6059,47 @@ a.ip-btn-submit {
 .invest-osiedle-slow .slow-header {
   flex-wrap: wrap;
 }
+/* Slow bez wysuwania (uwagi p. Anny z 26.11.2026): AOS chowal zdjecia
+   i teksty (opacity 0 + przesuniecie 100 px) i pokazywal je z opoznieniem.
+   data-aos siedzi i w Blade, i w tresci z CMS-u (podstrony osiedla),
+   wiec wylaczamy go stylem, a nie w markupie. !important, bo reguly AOS
+   maja te sama specyficznosc i stoja w additions.css. */
+.invest-osiedle-slow [data-aos] {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
+/* Zostaje tylko lekki zoom zdjecia po najechaniu */
+.invest-osiedle-slow .container .row > [class*="col-"] > img {
+  transition: transform 0.4s ease;
+}
+.invest-osiedle-slow .container .row > [class*="col-"] > img:hover {
+  transform: scale(1.03);
+}
+/* Piktogramy "Obiekty w poblizu" (Slow / Lokalizacja, tresc z CMS-u):
+   zamiast siatki 5 x 3 z obrazkami po 255 px — karuzela z mniejszymi
+   ikonami. Opakowanie .slow-icons-carousel dokleja skrypt
+   w front/developro/page/index.blade.php. Rozmiar ikon ustawiony tez bez
+   karuzeli, zeby przed startem sliCka nic nie skakalo. */
+.invest-osiedle-slow .slow-icon img {
+  width: 120px;
+  height: auto;
+  margin: 0 auto 14px;
+}
+.invest-osiedle-slow .slow-icon h4 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.invest-osiedle-slow .slow-icons-carousel {
+  width: 100%;
+}
+.invest-osiedle-slow .slow-icons-carousel .slow-icon {
+  padding: 0 10px;
+}
+.invest-osiedle-slow .slow-icons-carousel .slick-dots {
+  padding-top: 24px;
+}
 /* ==========================================================================
    Karty inwestycji: wiersze "zdjecie obok tekstu" na pelna szerokosc ekranu
    Wiersz zostaje w kontenerze (tekst trzyma sie tej samej krawedzi co
