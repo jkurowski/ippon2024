@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -19,9 +20,11 @@ use Illuminate\Support\Facades\Schema;
  *   GET /api/sync                      lista tabel: liczba wierszy, ostatnia zmiana
  *   GET /api/sync/{tabela}?page=1      wiersze tabeli po id, po 500 na strone
  *   GET /api/sync/{tabela}?id=5        jeden wiersz
+ *   GET /api/sync/schema               kolumny wszystkich tabel (sama struktura, bez danych)
+ *   GET /api/sync/files                pliki z public/uploads i public/investment: sciezka => rozmiar
  *
  * Wylacznie tabele z TABLES. Celowo poza lista: uzytkownicy, klienci i wiadomosci
- * z formularzy (clients, client_*), RODO, activity_log, notifications, uprawnienia.
+ * z formularzy (clients, client_*), zgody klientow (rodo_client*), activity_log, notifications, uprawnienia.
  */
 class IndexController extends Controller
 {
@@ -35,6 +38,8 @@ class IndexController extends Controller
         'cities', 'boxes', 'sliders', 'galleries', 'images',
         'pages', 'sections', 'inlines', 'articles', 'news', 'faqs', 'awards', 'reviews',
         'commercials', 'rents', 'promotions', 'maps',
+        // tylko tresci zgod i klauzul, bez danych klientow
+        'rodo_settings', 'rodo_rules',
     ];
 
     public function index(Request $request): JsonResponse
@@ -86,6 +91,38 @@ class IndexController extends Controller
             'pages'    => (int) ceil($total / self::PER_PAGE),
             'rows'     => $rows,
         ]);
+    }
+
+    public function schema(Request $request): JsonResponse
+    {
+        $this->authorizeKey($request);
+
+        $columns = DB::table('information_schema.columns')
+            ->whereRaw('table_schema = DATABASE()')
+            ->orderBy('table_name')
+            ->orderBy('ordinal_position')
+            ->selectRaw('table_name AS tbl, column_name AS name, column_type AS type, is_nullable AS nullable, column_default AS default_value, extra AS extra')
+            ->get()
+            ->groupBy('tbl');
+
+        return response()->json(['tables' => $columns]);
+    }
+
+    public function files(Request $request): JsonResponse
+    {
+        $this->authorizeKey($request);
+
+        $files = [];
+        foreach (['uploads', 'investment'] as $dir) {
+            if (!is_dir(public_path($dir))) {
+                continue;
+            }
+            foreach (File::allFiles(public_path($dir)) as $file) {
+                $files[$dir . '/' . str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePathname())] = $file->getSize();
+            }
+        }
+
+        return response()->json(['count' => count($files), 'files' => $files]);
     }
 
     private function authorizeKey(Request $request): void

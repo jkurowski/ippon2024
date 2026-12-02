@@ -29,6 +29,8 @@ Route::group(['prefix' => '/api'], function () {
     // Mini API tylko do odczytu, klucz w naglowku X-Sync-Key (.env SYNC_API_KEY) - opis w kontrolerze
     Route::middleware('throttle:30,1')->group(function () {
         Route::get('/sync', [SyncController::class, 'index']);
+        Route::get('/sync/schema', [SyncController::class, 'schema']);
+        Route::get('/sync/files', [SyncController::class, 'files']);
         Route::get('/sync/{table}', [SyncController::class, 'show'])->where('table', '[a-z_]+');
     });
 });
