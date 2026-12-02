@@ -15,7 +15,7 @@
   'select-option-rooms-2' => '2 pokoje',
   'select-option-rooms-3' => '3 pokoje',
   'select-option-rooms-4' => '4 pokoje',
-  'property-status-1' => 'Na sprzedaż',
+  'property-status-1' => 'Dostępne',
   'property-status-2' => 'Rezerwacja',
   'property-status-3' => 'Sprzedane',
   'property-area' => 'Metraż',

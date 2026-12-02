@@ -100,7 +100,7 @@ class IndexController extends Controller
         }
 
         $today = now()->format('Y-m-d');
-        $investments = Investment::where('status', 1)
+        $investments = Investment::where(fn ($q) => $q->where('status', 1)->orWhereIn('slug', self::INCLUDED_INVESTMENT_SLUGS))
             ->whereNotIn('slug', self::EXCLUDED_INVESTMENT_SLUGS)
             ->with(['company', 'salePoint'])
             ->get();
@@ -244,6 +244,13 @@ class IndexController extends Controller
      * Po slugu, nie po ID: ID inwestycji zmieniły się przy przenoszeniu bazy.
      */
     private const EXCLUDED_INVESTMENT_SLUGS = ['boxy-samoobslugowe'];
+
+    /**
+     * Inwestycje zostające w raporcie mimo statusu innego niż "w sprzedaży".
+     * Synergia: na stronie jako zrealizowana (mieszkania sprzedane), ale komórki
+     * i miejsca postojowe są nadal w ofercie. Po ich sprzedaży usunąć slug z listy.
+     */
+    private const INCLUDED_INVESTMENT_SLUGS = ['osiedle-synergia'];
 
     /**
      * Inwestycje, w których miejsca postojowe i komórki NIE są pomieszczeniami przynależnymi (art. 2 ust. 4
