@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\History;
 
 use App\Helpers\PropertyAreaTypes;
+use App\Helpers\ProvinceTypes;
 use App\Http\Controllers\Controller;
 use App\Models\Investment;
+use App\Models\Property;
 use DOMDocument;
 use DOMXPath;
-use League\Csv\Writer;
-use SplTempFileObject;
 
 class IndexController extends Controller
 {
@@ -101,239 +101,27 @@ class IndexController extends Controller
 
         $today = now()->format('Y-m-d');
         $investments = Investment::where('status', 1)
-            ->where('id', '!=', 13) // wyklucza id 13
+            ->whereNotIn('slug', self::EXCLUDED_INVESTMENT_SLUGS)
             ->with(['company', 'salePoint'])
             ->get();
+
+        // Najpierw wszystkie wiersze, dopiero potem zapis - błąd w danych jednej inwestycji
+        // nie zostawia na dysku połowy plików i niedokończonego XML-a.
+        $reports = [];
         foreach ($investments as $investment) {
+            $reports[] = [$investment, $this->reportRows($investment)];
+        }
 
+        foreach ($reports as [$investment, $rows]) {
             $filename = "ceny-ofertowe-" . $investment->slug . "-" . $today . ".csv";
-            $csvPath = public_path("datasets/{$filename}");
 
-            // Tworzymy CSV w pamięci
-            $csv = Writer::createFromPath($csvPath, 'w+');
-            $headers = [
-                "Nazwa dewelopera",
-                "Forma prawna dewelopera",
-                "Nr KRS",
-                "Nr wpisu do CEiDG",
-                "Nr NIP",
-                "Nr REGON",
-                "Nr telefonu",
-                "Adres poczty elektronicznej",
-                "Nr faxu",
-                "Adres strony internetowej dewelopera",
+            file_put_contents(public_path("datasets/{$filename}"), $this->csvContent($rows));
 
-                "Województwo adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-                "Powiat adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-                "Gmina adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-                "Miejscowość adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-                "Ulica adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-                "Nr nieruchomości adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-                "Nr lokalu adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-                "Kod pocztowy adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-
-                "Województwo adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Powiat adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Gmina adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Miejscowość adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Ulica adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Nr nieruchomości adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Nr lokalu adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Kod pocztowy adresu lokalu, w którym prowadzona jest sprzedaż",
-                "Dodatkowe lokalizacje, w których prowadzona jest sprzedaż",
-                "Sposób kontaktu nabywcy z deweloperem",
-
-                "Województwo lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-                "Powiat lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-                "Gmina lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-                "Miejscowość lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-                "Ulica lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-                "Nr nieruchomości lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-                "Kod pocztowy lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-
-                "Rodzaj nieruchomości: lokal mieszkalny, dom jednorodzinny",
-                "Nr lokalu lub domu jednorodzinnego nadany przez dewelopera",
-                "Cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego [zł]",
-                "Data od której cena obowiązuje cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego",
-                "Cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni [zł]",
-                "Data od której cena obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni",
-                "Cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3) [zł]",
-                "Data od której obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3)",
-                "Rodzaj części nieruchomości będących przedmiotem umowy",
-                "Oznaczenie części nieruchomości nadane przez dewelopera",
-                "Cena części nieruchomości, będących przedmiotem umowy [zł]",
-                "Data od której obowiązuje cena części nieruchomości, będących przedmiotem umowy",
-                "Rodzaj pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
-                "Oznaczenie pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
-                "Wyszczególnienie cen pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali [zł]",
-                "Data od której obowiązuje cena wyszczególnionych pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
-                "Wyszczególnienie praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego",
-                "Wartość praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego [zł]",
-                "Data od której obowiązuje cena wartości praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego",
-                "Wyszczególnienie rodzajów innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność",
-                "Wartość innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność [zł]",
-                "Data od której obowiązuje cena wartości innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność",
-                "Adres strony internetowej, pod którym dostępny jest prospekt informacyjny"
-            ];
-            $csv->insertOne($headers);
-            $baseUrl = config('app.url');
-
-            foreach ($investment->activeProperties as $property) {
-                $row = [
-                    $investment->company->name ?? 'X',
-                    $investment->company->legal_form ?? 'X',
-                    $investment->company->krs_number ?? 'X',
-                    $investment->company->ceidg_number ?? 'X',
-                    $investment->company->nip ?? 'X',
-                    $investment->company->regon ?? 'X',
-                    $investment->company->phone ?? 'X',
-                    $investment->company->email ?? 'X',
-                    $investment->company->fax ?? 'X',
-                    $investment->company->website ?? 'X',
-                    $investment->company->province ?? 'X',
-                    $investment->company->district ?? 'X',
-                    $investment->company->municipality ?? 'X',
-                    $investment->company->city ?? 'X',
-                    $investment->company->street ?? 'X',
-                    $investment->company->building_number ?? 'X',
-                    $investment->company->apartment_number ?? 'X',
-                    $investment->company->postal_code ?? 'X',
-
-                    $investment->salePoint->province ?? 'X',
-                    $investment->salePoint->district ?? 'X',
-                    $investment->salePoint->municipality ?? 'X',
-                    $investment->salePoint->city ?? 'X',
-                    $investment->salePoint->street ?? 'X',
-                    $investment->salePoint->building_number ?? 'X',
-                    $investment->salePoint->apartment_number ?? 'X',
-                    $investment->salePoint->postal_code ?? 'X',
-                    $investment->salePoint->additional_locations ?? 'X',
-                    $investment->salePoint->contact_method ?? 'X',
-
-                    $investment->inv_province ?? 'X',
-                    $investment->inv_county ?? 'X',
-                    $investment->inv_municipality ?? 'X',
-                    $investment->inv_city ?? 'X',
-                    $investment->inv_street ?? 'X',
-                    $investment->inv_property_number ?? 'X',
-                    $investment->inv_postal_code ?? 'X',
-
-                    //Rodzaj nieruchomości: lokal mieszkalny, dom jednorodzinny
-                    ($property->type == 1)
-                        ? (PropertyAreaTypes::getStatusText($property->type) ?? 'X')
-                        : 'X',
-
-                    //Nr lokalu lub domu jednorodzinnego nadany przez dewelopera
-                    ($property->type == 1)
-                        ? ($property->number ?? 'X')
-                        : 'X',
-
-                    //Cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego [zł]
-                    (isset($property->area, $property->price)
-                        && is_numeric($property->area) && $property->area > 0
-                        && $property->type == 1)
-                        ? round((float)$property->price / (float)$property->area, 2)
-                        : 'X',
-
-                    //Data od której cena obowiązuje cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego
-                    ($property->type == 1)
-                        ? '09.09.2025'
-                        : 'X',
-
-                    //Cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni [zł]
-                    $property->display_price,
-
-                    //Data od której cena obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni
-                    ($property->type == 1)
-                        ? '09.09.2025'
-                        : 'X',
-
-                    //Cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3) [zł]
-                    $property->total_with_related_price,
-
-                    //Data od której obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3)
-                    ($property->type == 1)
-                        ? '09.09.2025'
-                        : 'X',
-
-                    //Rodzaj części nieruchomości będących przedmiotem umowy (piwnice, garaże, komórki lokatorskie, strychy, miejsce postojowe)
-                    ($property->type != 1)
-                        ? (PropertyAreaTypes::getStatusText($property->type) ?? 'X')
-                        : 'X',
-
-                    //Oznaczenie części nieruchomości nadane przez dewelopera
-                    ($property->type != 1)
-                        ? ($property->number ?? 'X')
-                        : 'X',
-
-                    //Cena części nieruchomości, będących przedmiotem umowy [zł]
-                    ($property->type != 1)
-                        ? ($property->price_brutto ?? 'X')
-                        : 'X',
-
-                    //Data od której obowiązuje cena części nieruchomości, będących przedmiotem umowy
-                    ($property->type != 1)
-                        ? '09.09.2025'
-                        : 'X',
-
-                    //Rodzaj pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali (piwnice, garaże, komórki lokatorskie, strychy, miejsce postojowe)
-                    ($property->type == 1)
-                        ? $property->related_types
-                        : 'X',
-
-                    //Oznaczenie pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali
-                    ($property->type == 1)
-                        ? $property->related_numbers
-                        : 'X',
-
-                    //Wyszczególnienie cen pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali [zł]
-                    ($property->type == 1)
-                        ? $property->related_prices
-                        : 'X',
-
-                    //Data od której obowiązuje cena wyszczególnionych pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali
-                    ($property->type == 1)
-                        ? '09.09.2025'
-                        : 'X',
-
-                    //Wyszczególnienie praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego
-                    'X',
-
-                    //Wartość praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego [zł]
-                    'X',
-
-                    //Data od której obowiązuje cena wartości praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego
-                    'X',
-
-                    //Wyszczególnienie rodzajów innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność
-                    $property->priceComponentsForXML->isNotEmpty()
-                        ? $property->priceComponentsForXML
-                        ->map(fn($comp) => $comp->name ?? 'X')
-                        ->implode(', ')
-                        : 'X',
-
-                    //Wartość innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność [zł]
-//                    $property->priceComponents->isNotEmpty()
-//                        ? $property->priceComponents->pluck('pivot.value')->map(fn($v) => $v ?? 'X')->implode(', ')
-//                        : 'X',
-                    'X',
-                    //Data od której obowiązuje cena wartości innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność
-//                    ($property->priceComponents->isNotEmpty())
-//                        ? '09.09.2025'
-//                        : 'X',
-                    'X',
-
-                    //Adres strony internetowej, pod którym dostępny jest prospekt informacyjny
-                    isset($investment->file_brochure)
-                        ? $baseUrl . "investment/brochure/".$investment->file_brochure
-                        : 'X',
-                ];
-
-                $csv->insertOne($row);
-            }
+            // tytuł zasobu: wszystkie spółki z pliku (budynki mogą mieć inne niż inwestycja) - pole "Firma" z wierszy
+            $companyNames = implode(', ', array_diff(array_unique(array_column($rows, 0)), ['X']));
 
             $data = [
-                'company_name' => $investment->company->name ?? 'Brak nazwy firmy',
+                'company_name' => $companyNames ?: ($investment->company->name ?? 'Brak nazwy firmy'),
                 'file_csv' => $filename
             ];
 
@@ -346,245 +134,571 @@ class IndexController extends Controller
         return response()->json(['message' => 'Dodano nowy resource', 'path' => $xmlPath]);
     }
 
+    /**
+     * Podgląd raportu jako tabela HTML - te same kolumny i wartości co w CSV
+     */
     public function showAsTable(Investment $investment)
     {
-        $today = now()->format('Y-m-d');
-        //$investments = Investment::where('status', 1)->with(['company', 'salePoint', 'properties'])->get();
-        $investment->with(['company', 'salePoint', 'properties'])->get();
-
-        $baseUrl = config('app.url');
+        $investment->load(['company', 'salePoint']);
 
         echo '<table border="1">';
-        // Table header
-        $headers = [
-            "Nazwa dewelopera",
-            "Forma prawna dewelopera",
-            "Nr KRS",
-            "Nr wpisu do CEiDG",
-            "Nr NIP",
-            "Nr REGON",
-            "Nr telefonu",
-            "Adres poczty elektronicznej",
-            "Nr faxu",
-            "Adres strony internetowej dewelopera",
-
-            "Województwo adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-            "Powiat adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-            "Gmina adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-            "Miejscowość adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-            "Ulica adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-            "Nr nieruchomości adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-            "Nr lokalu adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-            "Kod pocztowy adresu siedziby/głównego miejsca wykonywania działalności gospodarczej dewelopera",
-
-            "Województwo adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Powiat adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Gmina adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Miejscowość adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Ulica adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Nr nieruchomości adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Nr lokalu adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Kod pocztowy adresu lokalu, w którym prowadzona jest sprzedaż",
-            "Dodatkowe lokalizacje, w których prowadzona jest sprzedaż",
-            "Sposób kontaktu nabywcy z deweloperem",
-
-            "Województwo lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-            "Powiat lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-            "Gmina lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-            "Miejscowość lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-            "Ulica lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-            "Nr nieruchomości lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-            "Kod pocztowy lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
-
-            "Rodzaj nieruchomości: lokal mieszkalny, dom jednorodzinny",
-            "Nr lokalu lub domu jednorodzinnego nadany przez dewelopera",
-            "Cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego [zł]",
-            "Data od której cena obowiązuje cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego",
-            "Cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni [zł]",
-            "Data od której cena obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni",
-            "Cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3) [zł]",
-            "Data od której obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3)",
-            "Rodzaj części nieruchomości będących przedmiotem umowy",
-            "Oznaczenie części nieruchomości nadane przez dewelopera",
-            "Cena części nieruchomości, będących przedmiotem umowy [zł]",
-            "Data od której obowiązuje cena części nieruchomości, będących przedmiotem umowy",
-            "Rodzaj pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
-            "Oznaczenie pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
-            "Wyszczególnienie cen pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali [zł]",
-            "Data od której obowiązuje cena wyszczególnionych pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
-            "Wyszczególnienie praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego",
-            "Wartość praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego [zł]",
-            "Data od której obowiązuje cena wartości praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego",
-            "Wyszczególnienie rodzajów innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność",
-            "Wartość innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność [zł]",
-            "Data od której obowiązuje cena wartości innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność",
-            "Adres strony internetowej, pod którym dostępny jest prospekt informacyjny"
-        ];
-
         echo '<thead><tr>';
-        foreach ($headers as $header) {
-            echo "<th>{$header}</th>";
+        foreach (self::REPORT_HEADERS as $header) {
+            echo '<th>' . e($header) . '</th>';
         }
         echo '</tr></thead>';
-
-        // Table body
         echo '<tbody>';
 
-        foreach ($investment->activeProperties as $property) {
-
-            $row = [
-                $investment->company->name ?? 'X',
-                $investment->company->legal_form ?? 'X',
-                $investment->company->krs_number ?? 'X',
-                $investment->company->ceidg_number ?? 'X',
-                $investment->company->nip ?? 'X',
-                $investment->company->regon ?? 'X',
-                $investment->company->phone ?? 'X',
-                $investment->company->email ?? 'X',
-                $investment->company->fax ?? 'X',
-                $investment->company->website ?? 'X',
-                $investment->company->province ?? 'X',
-                $investment->company->district ?? 'X',
-                $investment->company->municipality ?? 'X',
-                $investment->company->city ?? 'X',
-                $investment->company->street ?? 'X',
-                $investment->company->building_number ?? 'X',
-                $investment->company->apartment_number ?? 'X',
-                $investment->company->postal_code ?? 'X',
-
-                $investment->salePoint->province ?? 'X',
-                $investment->salePoint->district ?? 'X',
-                $investment->salePoint->municipality ?? 'X',
-                $investment->salePoint->city ?? 'X',
-                $investment->salePoint->street ?? 'X',
-                $investment->salePoint->building_number ?? 'X',
-                $investment->salePoint->apartment_number ?? 'X',
-                $investment->salePoint->postal_code ?? 'X',
-                $investment->salePoint->additional_locations ?? 'X',
-                $investment->salePoint->contact_method ?? 'X',
-
-                $investment->inv_province ?? 'X',
-                $investment->inv_county ?? 'X',
-                $investment->inv_municipality ?? 'X',
-                $investment->inv_city ?? 'X',
-                $investment->inv_street ?? 'X',
-                $investment->inv_property_number ?? 'X',
-                $investment->inv_postal_code ?? 'X',
-
-                //Rodzaj nieruchomości: lokal mieszkalny, dom jednorodzinny
-                ($property->type == 1)
-                    ? (PropertyAreaTypes::getStatusText($property->type) ?? 'X')
-                    : 'X',
-
-                //Nr lokalu lub domu jednorodzinnego nadany przez dewelopera
-                ($property->type == 1)
-                    ? ($property->number ?? 'X')
-                    : 'X',
-
-                //Cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego [zł]
-                (isset($property->area, $property->price)
-                    && is_numeric($property->area) && $property->area > 0
-                    && $property->type == 1)
-                    ? round((float)$property->price / (float)$property->area, 2)
-                    : 'X',
-
-                //Data od której cena obowiązuje cena m2 powierzchni użytkowej lokalu mieszkalnego / domu jednorodzinnego
-                'X',
-
-                //Cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni [zł]
-                $property->display_price,
-
-                //Data od której cena obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego będących przedmiotem umowy stanowiąca iloczyn ceny m2 oraz powierzchni
-                'X',
-
-                //Cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3) [zł]
-                $property->total_with_related_price,
-
-                //Data od której obowiązuje cena lokalu mieszkalnego lub domu jednorodzinnego uwzględniająca cenę lokalu stanowiącą iloczyn powierzchni oraz metrażu i innych składowych ceny, o których mowa w art. 19a ust. 1 pkt 1), 2) lub 3)
-                'X',
-
-                //Rodzaj części nieruchomości będących przedmiotem umowy (piwnice, garaże, komórki lokatorskie, strychy, miejsce postojowe)
-                ($property->type != 1)
-                    ? (PropertyAreaTypes::getStatusText($property->type) ?? 'X')
-                    : 'X',
-
-                //Oznaczenie części nieruchomości nadane przez dewelopera
-                ($property->type != 1)
-                    ? ($property->number ?? 'X')
-                    : 'X',
-
-                //Cena części nieruchomości, będących przedmiotem umowy [zł]
-                ($property->type != 1)
-                    ? ($property->price_brutto ?? 'X')
-                    : 'X',
-
-                //Data od której obowiązuje cena części nieruchomości, będących przedmiotem umowy
-                'X',
-
-                //Rodzaj pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali (piwnice, garaże, komórki lokatorskie, strychy, miejsce postojowe)
-                ($property->type == 1)
-                    ? $property->related_types
-                    : 'X',
-
-                //Oznaczenie pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali
-                ($property->type == 1)
-                    ? $property->related_numbers
-                    : 'X',
-
-                //Wyszczególnienie cen pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali [zł]
-                ($property->type == 1)
-                    ? $property->related_prices
-                    : 'X',
-
-                //Data od której obowiązuje cena wyszczególnionych pomieszczeń przynależnych, o których mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali
-                'X',
-
-                //Wyszczególnienie praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego
-                'X',
-
-                //Wartość praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego [zł]
-                'X',
-
-                //Data od której obowiązuje cena wartości praw niezbędnych do korzystania z lokalu mieszkalnego lub domu jednorodzinnego
-                'X',
-
-                //Wyszczególnienie rodzajów innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność
-                $property->priceComponentsForXML->isNotEmpty()
-                    ? $property->priceComponentsForXML
-                    ->map(fn($comp) => $comp->name ?? 'X')
-                    ->implode(', ')
-                    : 'X',
-
-                //Wartość innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność [zł]
-//                $property->priceComponents->isNotEmpty()
-//                    ? $property->priceComponents->pluck('pivot.value')->map(fn($v) => $v ?? 'X')->implode(', ')
-//                    : 'X',
-                'X',
-
-                //Data od której obowiązuje cena wartości innych świadczeń pieniężnych, które nabywca zobowiązany jest spełnić na rzecz dewelopera w wykonaniu umowy przenoszącej własność
-                'X',
-
-                //Adres strony internetowej, pod którym dostępny jest prospekt informacyjny
-                isset($investment->file_brochure)
-                    ? $baseUrl . "investment/brochure/".$investment->file_brochure
-                    : 'X',
-            ];
-
+        foreach ($this->reportRows($investment) as $row) {
             echo '<tr>';
             foreach ($row as $cell) {
-                // If the cell is a collection (like related_types or priceComponents), implode it
-                if (is_object($cell) && method_exists($cell, 'implode')) {
-                    $cell = $cell->implode(', ');
-                } elseif (is_array($cell)) {
-                    $cell = implode(', ', $cell);
-                }
-                echo "<td>{$cell}</td>";
+                echo '<td>' . e($cell) . '</td>';
             }
             echo '</tr>';
         }
-        echo '</tbody>';
 
+        echo '</tbody>';
         echo '</table>';
+    }
+
+    /**
+     * Nazwy pól wg załącznika do rozporządzenia Ministra Cyfryzacji z 10.11.2026 w sprawie struktury danych
+     * zawartych w informacjach dotyczących sprzedaży lokali mieszkalnych i domów jednorodzinnych
+     * (Dz.U. 2026 poz. 1489, obowiązuje od 11.11.2026). Brzmienie i kolejność nagłówków dokładnie jak
+     * we wzorcowym pliku CSV z dane.gov.pl (grupy A-H, 48 pól) - nie poprawiać "po swojemu".
+     */
+    private const REPORT_HEADERS = [
+        // A. Dane identyfikacyjne podmiotu obowiązanego
+        "Firma",
+        "Numer identyfikacji podatkowej (NIP)",
+
+        // B. Adres siedziby albo głównego miejsca wykonywania działalności gospodarczej
+        "Województwo adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+        "Powiat adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+        "Gmina adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+        "Miejscowość adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+        "Ulica adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+        "Numer nieruchomości adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+        "Numer lokalu adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+        "Kod pocztowy adresu siedziby albo głównego miejsca wykonywania działalności gospodarczej",
+
+        // C. Adres lokalu, w którym jest prowadzona sprzedaż
+        "Województwo adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Powiat adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Gmina adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Miejscowość adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Ulica adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Numer nieruchomości adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Numer lokalu adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Kod pocztowy adresu lokalu, w którym jest prowadzona sprzedaż",
+        "Dodatkowe lokalizacje, w których jest prowadzona sprzedaż",
+        "Sposób kontaktu nabywcy z podmiotem obowiązanym",
+
+        // D. Lokalizacja przedsięwzięcia deweloperskiego lub zadania inwestycyjnego
+        "Województwo lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Powiat lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Gmina lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Miejscowość lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Ulica lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Numer nieruchomości lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Kod pocztowy lokalizacji przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Długość geograficzna punktu określającego lokalizację przestrzenną przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+        "Szerokość geograficzna punktu określającego lokalizację przestrzenną przedsięwzięcia deweloperskiego lub zadania inwestycyjnego",
+
+        // E. Dane dotyczące lokalu mieszkalnego albo domu jednorodzinnego lub ich części
+        "Rodzaj nieruchomości",
+        "Identyfikator lokalu mieszkalnego albo domu jednorodzinnego",
+        "Cena 1 m2 powierzchni użytkowej lokalu mieszkalnego albo domu jednorodzinnego",
+        "Data i czas, od których obowiązuje cena 1 m2 powierzchni użytkowej lokalu mieszkalnego albo domu jednorodzinnego",
+        "Cena lokalu mieszkalnego albo domu jednorodzinnego lub ich części będących przedmiotem umowy",
+        "Data i czas, od których obowiązuje cena lokalu mieszkalnego albo domu jednorodzinnego lub ich części",
+
+        // F. Pomieszczenia przynależne
+        "Rodzaj pomieszczenia przynależnego, o którym mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
+        "Identyfikator pomieszczenia przynależnego, o którym mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
+        "Cena pomieszczenia przynależnego, o którym mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
+        "Data i czas, od których obowiązuje cena pomieszczenia przynależnego, o którym mowa w art. 2 ust. 4 ustawy z dnia 24 czerwca 1994 r. o własności lokali",
+        "Identyfikator lokalu mieszkalnego albo domu jednorodzinnego dla pomieszczenia przynależnego",
+
+        // G. Prawa niezbędne do korzystania z lokalu mieszkalnego albo domu jednorodzinnego
+        "Wyszczególnienie praw niezbędnych do korzystania z lokalu mieszkalnego albo domu jednorodzinnego",
+        "Wartość praw niezbędnych do korzystania z lokalu mieszkalnego albo domu jednorodzinnego",
+        "Data i czas, od których obowiązuje wartość praw niezbędnych do korzystania z lokalu mieszkalnego albo domu jednorodzinnego",
+        "Identyfikator lokalu mieszkalnego albo domu jednorodzinnego dla prawa niezbędnego",
+
+        // H. Inne świadczenia pieniężne
+        "Wyszczególnienie rodzaju innego świadczenia pieniężnego, które nabywca jest zobowiązany spełnić na rzecz podmiotu obowiązanego w wykonaniu umowy przenoszącej własność",
+        "Wartość innego świadczenia pieniężnego, które nabywca jest zobowiązany spełnić na rzecz podmiotu obowiązanego w wykonaniu umowy przenoszącej własność",
+        "Data i czas, od których obowiązuje wartość innego świadczenia pieniężnego, które nabywca jest zobowiązany spełnić na rzecz podmiotu obowiązanego w wykonaniu umowy przenoszącej własność",
+        "Identyfikator lokalu mieszkalnego albo domu jednorodzinnego dla innego świadczenia",
+    ];
+
+    /**
+     * Data obowiązywania ceny, gdy lokal nie ma wpisu w historii cen (property_prices).
+     * Ta sama data, którą raport podawał od początku (09.09.2025).
+     */
+    private const FALLBACK_PRICE_DATE = '2025-09-09 00:00:00';
+
+    /**
+     * Inwestycje aktywne, ale nie mieszkaniowe - poza raportem.
+     * Po slugu, nie po ID: ID inwestycji zmieniły się przy przenoszeniu bazy.
+     */
+    private const EXCLUDED_INVESTMENT_SLUGS = ['boxy-samoobslugowe'];
+
+    /**
+     * Inwestycje, w których miejsca postojowe i komórki NIE są pomieszczeniami przynależnymi (art. 2 ust. 4
+     * ustawy o własności lokali), tylko prawem do wyłącznego korzystania z części nieruchomości wspólnej.
+     * Takie pozycje idą do grupy G (prawa niezbędne do korzystania z lokalu), nie do F.
+     * Wg odpowiedzi klienta z 12.11.2026: Slow - wszystkie budynki; Synergia i Tempo - pomieszczenia przynależne.
+     */
+    private const EXCLUSIVE_USE_INVESTMENT_SLUGS = ['osiedle-slow'];
+
+    /** Budynki dociągane po kondygnacji dla lokali bez przypisanego budynku, klucz = id budynku. */
+    private array $floorBuildings = [];
+
+    /** Skróty rodzajów pomieszczeń w identyfikatorze (pole F2), np. "MP-13". Wzorzec MC: "GAR03", "PIW03". */
+    private const PREMISES_CODES = [
+        PropertyAreaTypes::STORAGE => 'KL',
+        PropertyAreaTypes::PARKING => 'MP',
+        PropertyAreaTypes::GARDEN => 'OG',
+        PropertyAreaTypes::PARKING_STORAGE => 'MPK',
+    ];
+
+    private function reportProperties(Investment $investment)
+    {
+        // lokale usługowe nie są lokalami mieszkalnymi ani ich częściami - nie podlegają raportowi
+        return $investment->activeProperties()
+            ->where('type', '!=', PropertyAreaTypes::SHOP)
+            ->with([
+                'priceHistory', 'relatedProperties.priceHistory', 'priceComponents',
+                'building.company', 'building.salePoint', 'floor',
+            ])
+            ->get()
+            // mieszkanie bez ceny w panelu (np. robocza kopia lokalu) nie jest ofertą - nie ma czego raportować
+            ->reject(fn ($p) => $this->isApartment($p) && $this->offerPrice($p) === null)
+            ->values();
+    }
+
+    /**
+     * Wszystkie wiersze raportu dla inwestycji, kolumny jak REPORT_HEADERS. Pole bez zastosowania = "X".
+     *
+     * Układ wierszy jak we wzorcowym pliku MC:
+     * - mieszkanie = tyle wierszy, ile ma pozycji w najdłuższej z grup F (pomieszczenia powiązane z ceną)
+     *   i H (składniki ceny), co najmniej jeden; dane lokalu (E) powtarzają się w każdym wierszu,
+     *   a F5 / H4 wskazują identyfikator lokalu z E2. Jedna komórka = jedna wartość (bez list po przecinku).
+     * - komórka / miejsce postojowe / ogródek sprzedawane osobno (nieprzypisane do mieszkania z raportu)
+     *   = własny wiersz z grupą F, bez danych lokalu (E = "X", F5 = "X").
+     *   Pomieszczenie przypisane do mieszkania występuje tylko w wierszu tego mieszkania.
+     * - w inwestycjach z EXCLUSIVE_USE_INVESTMENT_SLUGS te same pozycje trafiają do grupy G zamiast F
+     *   (G nie ma pola identyfikatora, więc identyfikator jest częścią opisu prawa w G1).
+     */
+    private function reportRows(Investment $investment): array
+    {
+        $properties = $this->reportProperties($investment);
+
+        $apartments = $properties->filter(fn ($p) => $this->isApartment($p))->values();
+
+        $relatedOf = [];
+        $attachedIds = [];
+        foreach ($apartments as $apartment) {
+            $relatedOf[$apartment->id] = $apartment->relatedProperties
+                ->filter(fn ($p) => !$this->isApartment($p)
+                    && $p->type != PropertyAreaTypes::SHOP
+                    && $this->offerPrice($p) !== null)
+                ->values();
+
+            foreach ($relatedOf[$apartment->id] as $related) {
+                $attachedIds[$related->id] = true;
+            }
+        }
+
+        $standalone = $properties
+            ->filter(fn ($p) => !$this->isApartment($p) && !isset($attachedIds[$p->id]))
+            ->values();
+
+        $identifiers = $this->identifiers($investment);
+        $idOf = fn (Property $p) => $identifiers[$p->id] ?? $this->baseIdentifier($p);
+
+        $exclusiveUse = in_array($investment->slug, self::EXCLUSIVE_USE_INVESTMENT_SLUGS, true);
+
+        $rows = [];
+
+        foreach ($apartments as $apartment) {
+            $head = $this->investmentCells($investment, $apartment);
+            $id = $idOf($apartment);
+            $price = $this->offerPrice($apartment);
+            $priceDate = $this->priceDate($apartment);
+            $hasArea = (float) $apartment->area > 0;
+
+            $e = [
+                'lokal mieszkalny',
+                $id,
+                ($price !== null && $hasArea) ? $this->money($price / (float) $apartment->area) : 'X',
+                ($price !== null && $hasArea) ? $priceDate : 'X',
+                $price !== null ? $this->money($price) : 'X',
+                $price !== null ? $priceDate : 'X',
+            ];
+
+            $f = $g = [];
+            if ($exclusiveUse) {
+                $g = $relatedOf[$apartment->id]->map(fn ($p) => $this->rightCells($p, $idOf($p), $id))->all();
+            } else {
+                $f = $relatedOf[$apartment->id]->map(fn ($p) => $this->premisesCells($p, $idOf($p), $id))->all();
+            }
+            $h = $this->componentCells($apartment, $priceDate, $id);
+
+            for ($i = 0, $n = max(1, count($f), count($g), count($h)); $i < $n; $i++) {
+                $rows[] = $this->row($head, $e, $f[$i] ?? null, $g[$i] ?? null, $h[$i] ?? null);
+            }
+        }
+
+        foreach ($standalone as $premises) {
+            $head = $this->investmentCells($investment, $premises);
+            $f = $exclusiveUse ? null : $this->premisesCells($premises, $idOf($premises), 'X');
+            $g = $exclusiveUse ? $this->rightCells($premises, $idOf($premises), 'X') : null;
+            $h = $this->componentCells($premises, $this->priceDate($premises), 'X');
+
+            for ($i = 0, $n = max(1, count($h)); $i < $n; $i++) {
+                $rows[] = $this->row($head, null, $i === 0 ? $f : null, $i === 0 ? $g : null, $h[$i] ?? null);
+            }
+        }
+
+        return $rows;
+    }
+
+    /** Składa wiersz z grup; brak grupy = "X" w każdym jej polu. Pilnuje liczby kolumn. */
+    private function row(array $head, ?array $e, ?array $f, ?array $g, ?array $h): array
+    {
+        $row = array_merge(
+            $head,
+            $e ?? array_fill(0, 6, 'X'),
+            $f ?? array_fill(0, 5, 'X'),
+            $g ?? array_fill(0, 4, 'X'),
+            $h ?? array_fill(0, 4, 'X')
+        );
+
+        if (count($row) !== count(self::REPORT_HEADERS)) {
+            throw new \LogicException('Raport cen: liczba wartości (' . count($row) . ') różna od liczby kolumn (' . count(self::REPORT_HEADERS) . ')');
+        }
+
+        return $row;
+    }
+
+    /**
+     * Grupy A-D (29 pól). Etapy jednej inwestycji mogą należeć do różnych spółek celowych (Osiedle Slow:
+     * B3.x i B4.x) - spółka i punkt sprzedaży ustawione w budynku lokalu mają pierwszeństwo przed inwestycją.
+     */
+    private function investmentCells(Investment $investment, Property $property): array
+    {
+        $building = $this->buildingOf($property);
+        $company = $building?->company ?? $investment->company;
+        $salePoint = $building?->salePoint ?? $investment->salePoint;
+
+        return [
+            // A
+            $this->value($company?->name),
+            $this->value(preg_replace('/\D+/', '', (string) $company?->nip)),
+
+            // B
+            $this->province($company?->province),
+            $this->value($company?->district),
+            $this->value($company?->municipality),
+            $this->value($company?->city),
+            $this->value($company?->street),
+            $this->value($company?->building_number),
+            $this->value($company?->apartment_number),
+            $this->value($company?->postal_code),
+
+            // C
+            $this->province($salePoint?->province),
+            $this->value($salePoint?->district),
+            $this->value($salePoint?->municipality),
+            $this->value($salePoint?->city),
+            $this->value($salePoint?->street),
+            $this->value($salePoint?->building_number),
+            $this->value($salePoint?->apartment_number),
+            $this->value($salePoint?->postal_code),
+            $this->value($salePoint?->additional_locations),
+            $this->value($salePoint?->contact_method),
+
+            // D
+            $this->province($investment->inv_province),
+            $this->value($investment->inv_county),
+            $this->value($investment->inv_municipality),
+            $this->value($investment->inv_city),
+            $this->value($investment->inv_street),
+            // numer nieruchomości i współrzędne: z budynku lokalu, gdy ustawione (Slow - każdy budynek ma własny
+            // numer przy Kordeckiego i własny punkt, dane od klienta 19.11.2026), inaczej z inwestycji
+            $this->value($this->filled($building?->inv_property_number) ? $building->inv_property_number : $investment->inv_property_number),
+            $this->value($investment->inv_postal_code),
+            ...$this->coordinates($building, $investment),
+        ];
+    }
+
+    private function filled($value): bool
+    {
+        return $value !== null && trim((string) $value) !== '';
+    }
+
+    /**
+     * D8 i D9 zawsze z jednego źródła (para długość + szerokość), żeby nie skleić punktu z budynku i inwestycji.
+     */
+    private function coordinates(?\App\Models\Building $building, Investment $investment): array
+    {
+        $source = ($building && $this->filled($building->inv_longitude) && $this->filled($building->inv_latitude))
+            ? $building
+            : $investment;
+
+        return [
+            $this->coordinate($source->inv_longitude),
+            $this->coordinate($source->inv_latitude),
+        ];
+    }
+
+    /** Grupa F dla jednego pomieszczenia (5 pól). */
+    private function premisesCells(Property $premises, string $identifier, string $apartmentIdentifier): array
+    {
+        $price = $this->offerPrice($premises);
+
+        return [
+            $this->value(PropertyAreaTypes::getStatusText((int) $premises->type)),
+            $identifier,
+            $price !== null ? $this->money($price) : 'X',
+            $price !== null ? $this->priceDate($premises) : 'X',
+            $apartmentIdentifier,
+        ];
+    }
+
+    /**
+     * Grupa G dla miejsca postojowego / komórki oddawanych do wyłącznego korzystania (4 pola).
+     * Opis prawa zawiera rodzaj i identyfikator pozycji, np.
+     * "prawo do wyłącznego korzystania - miejsce parkingowe B3.1 / MP-2". Bez ceny "X" (wtedy data też "X").
+     */
+    private function rightCells(Property $premises, string $identifier, string $apartmentIdentifier): array
+    {
+        $price = $this->offerPrice($premises);
+        $kind = mb_strtolower((string) PropertyAreaTypes::getStatusText((int) $premises->type));
+
+        return [
+            trim('prawo do wyłącznego korzystania - ' . $kind) . ' ' . $identifier,
+            $price !== null ? $this->money($price) : 'X',
+            $price !== null ? $this->priceDate($premises) : 'X',
+            $apartmentIdentifier,
+        ];
+    }
+
+    /**
+     * Budynek lokalu. Lokal bez przypisanego budynku (w Slow część miejsc postojowych) dostaje budynek
+     * swojej kondygnacji - inaczej trafiłby do spółki z inwestycji zamiast do spółki swojego etapu.
+     */
+    private function buildingOf(Property $property): ?\App\Models\Building
+    {
+        if ($property->building) {
+            return $property->building;
+        }
+
+        $buildingId = $property->floor?->building_id;
+        if (!$buildingId) {
+            return null;
+        }
+
+        if (!array_key_exists($buildingId, $this->floorBuildings)) {
+            $this->floorBuildings[$buildingId] = \App\Models\Building::with(['company', 'salePoint'])->find($buildingId);
+        }
+
+        return $this->floorBuildings[$buildingId];
+    }
+
+    /**
+     * Grupa H - po jednym zestawie 4 pól na składnik ceny. Nazwa to nazwa składnika (pivot.category to tylko
+     * obowiązkowy/opcjonalny), kwota stała albo za m2 x powierzchnia; bez kwoty "X" (wtedy data też "X").
+     */
+    private function componentCells(Property $property, string $priceDate, string $apartmentIdentifier): array
+    {
+        return $property->priceComponents->map(function ($component) use ($property, $priceDate, $apartmentIdentifier) {
+            $amount = $this->componentValue($component, $property);
+            $changedAt = $component->pivot->updated_at ?? $component->pivot->created_at;
+
+            return [
+                $this->value($component->name),
+                $amount,
+                $amount === 'X' ? 'X' : ($changedAt ? $this->dateTime($changedAt) : $priceDate),
+                $apartmentIdentifier,
+            ];
+        })->all();
+    }
+
+    /**
+     * Identyfikatory unikalne w ramach inwestycji (E2, F2), klucz = id rekordu.
+     *
+     * Podstawą jest numer nadany w panelu, poprzedzony numerem budynku, gdy lokal ma budynek - w Osiedlu Slow
+     * numeracja zaczyna się w każdym budynku od 1: "B3.1 / 27" (mieszkanie), "B3.1 / KL-27" (komórka).
+     * Gdy dwa rekordy nadal dają ten sam identyfikator (np. komórka nr 27 w piwnicy i nr 27 na parkingu),
+     * każdy z nich dostaje dopisaną nazwę kondygnacji: "B3.1 / KL-27 / Piwnica". Dopiero gdy i to nie
+     * rozróżnia (albo brak kondygnacji) - id rekordu.
+     *
+     * Powtórzenia liczone są po WSZYSTKICH lokalach inwestycji, także sprzedanych, a nie tylko po tych
+     * z dzisiejszego raportu - inaczej identyfikator zmieniłby się w dniu, w którym "bliźniak" znika z oferty,
+     * a rozporządzenie wymaga, żeby zachowywał tę samą wartość przez cały czas oferowania.
+     */
+    private function identifiers(Investment $investment): array
+    {
+        $all = $investment->properties()
+            ->where('type', '!=', PropertyAreaTypes::SHOP)
+            ->with(['floor', 'building'])
+            ->get()
+            // mieszkania bez ceny (robocze kopie) nie trafiają do raportu, więc nie mogą też zmieniać
+            // identyfikatorów prawdziwych lokali
+            ->reject(fn ($p) => $this->isApartment($p) && (float) $p->price_brutto <= 0);
+
+        $groups = [];
+        foreach ($all as $property) {
+            $base = $this->baseIdentifier($property);
+            $building = $this->value($this->buildingOf($property)?->number);
+
+            $groups[$building === 'X' || $base === 'X' ? $base : $building . ' / ' . $base][] = $property;
+        }
+
+        $identifiers = [];
+        foreach ($groups as $base => $group) {
+            if (count($group) === 1 && $base !== 'X') {
+                $identifiers[$group[0]->id] = (string) $base;
+                continue;
+            }
+
+            $withFloor = [];
+            foreach ($group as $property) {
+                $floor = $this->value($property->floor?->name);
+                $withFloor[$property->id] = $floor === 'X' ? null : $base . ' / ' . $floor;
+            }
+
+            $distinct = !in_array(null, $withFloor, true) && count(array_unique($withFloor)) === count($withFloor);
+
+            foreach ($group as $property) {
+                $identifiers[$property->id] = $distinct ? $withFloor[$property->id] : $base . '-' . $property->id;
+            }
+        }
+
+        return $identifiers;
+    }
+
+    /**
+     * Identyfikator przed rozróżnianiem powtórzeń: mieszkanie = numer z panelu; pomieszczenie = skrót rodzaju
+     * + numer, np. "MP-13", "KL-A39" (numer, który już zaczyna się od skrótu, zostaje bez zmian).
+     * Skrót jest tu potrzebny zawsze: w Osiedlu Tempo komórki mają te same oznaczenia co mieszkania ("A39").
+     */
+    private function baseIdentifier(Property $property): string
+    {
+        $number = $this->value($property->number);
+
+        if ($this->isApartment($property)) {
+            return $number;
+        }
+
+        $code = self::PREMISES_CODES[$property->type] ?? 'P';
+
+        return stripos($number, $code) === 0 ? $number : $code . '-' . $number;
+    }
+
+    private function isApartment(Property $property): bool
+    {
+        return $property->type == PropertyAreaTypes::ROOM_APARTMENT;
+    }
+
+    /** Cena ofertowa - przy aktywnej promocji cena promocyjna (tak jak na stronie i w historii cen). */
+    private function offerPrice(Property $property): ?float
+    {
+        if ($property->highlighted && $property->status == 1 && (float) $property->promotion_price > 0 && (float) $property->price_brutto > 0) {
+            return (float) $property->promotion_price;
+        }
+
+        return (float) $property->price_brutto > 0 ? (float) $property->price_brutto : null;
+    }
+
+    /** Data i czas, od których obowiązuje aktualna cena (RRRR-MM-DD GG:MM:SS) - ostatnia zmiana z historii cen. */
+    private function priceDate(Property $property): string
+    {
+        $latest = $property->priceHistory->first();
+
+        return $latest && $latest->changed_at
+            ? $this->dateTime($latest->changed_at)
+            : self::FALLBACK_PRICE_DATE;
+    }
+
+    private function dateTime($value): string
+    {
+        return \Carbon\Carbon::parse($value)->format('Y-m-d H:i:s');
+    }
+
+    /** Wartość składnika ceny: kwota stała, a gdy jej brak - cena za m2 x powierzchnia lokalu; bez kwoty "X". */
+    private function componentValue($component, Property $property): string
+    {
+        $value = str_replace(',', '.', (string) $component->pivot->value);
+        if (is_numeric($value) && (float) $value > 0) {
+            return $this->money($value);
+        }
+
+        $valueM2 = str_replace(',', '.', (string) $component->pivot->value_m2);
+        if (is_numeric($valueM2) && (float) $valueM2 > 0 && (float) $property->area > 0) {
+            return $this->money((float) $valueM2 * (float) $property->area);
+        }
+
+        return 'X';
+    }
+
+    /** Kwota w zł: dwa miejsca po przecinku, przecinek dziesiętny (jak we wzorcowym CSV), bez separatora tysięcy. */
+    private function money($amount): string
+    {
+        return number_format((float) $amount, 2, ',', '');
+    }
+
+    /** Współrzędna WGS-84: sześć miejsc po przecinku, przecinek dziesiętny; brak w panelu = "X". */
+    private function coordinate($value): string
+    {
+        $value = str_replace(',', '.', trim((string) $value));
+
+        return is_numeric($value) ? number_format((float) $value, 6, ',', '') : 'X';
+    }
+
+    /** Województwo: w panelu zapisany jest klucz bez polskich znaków ("lodzkie") - do raportu idzie nazwa ("łódzkie"). */
+    private function province($value): string
+    {
+        $value = $this->value($value);
+        $name = ProvinceTypes::getProvinces()[mb_strtolower($value)] ?? null;
+
+        return $name ? mb_strtolower($name) : $value;
+    }
+
+    private function value($value): string
+    {
+        $value = is_string($value) ? trim($value) : $value;
+
+        // "-" w panelu (np. numer lokalu przy adresie spółki) = pole bez zastosowania
+        return ($value === null || $value === '' || $value === '-') ? 'X' : (string) $value;
+    }
+
+    /**
+     * Treść pliku CSV w formacie wzorcowego dokumentu MC: UTF-8 z BOM, separator pól ";", koniec wiersza CRLF.
+     * Składane ręcznie (bez league/csv i bez parametru eol w fputcsv) - działa tak samo na każdej wersji PHP.
+     */
+    private function csvContent(array $rows): string
+    {
+        $lines = [$this->csvLine(self::REPORT_HEADERS)];
+        foreach ($rows as $row) {
+            $lines[] = $this->csvLine($row);
+        }
+
+        return "\xEF\xBB\xBF" . implode("\r\n", $lines) . "\r\n";
+    }
+
+    private function csvLine(array $cells): string
+    {
+        return implode(';', array_map(function ($cell) {
+            // znak nowej linii w polu rozbiłby rekord - zamieniamy na spację
+            $cell = preg_replace('/\s*[\r\n]+\s*/', ' ', (string) $cell);
+
+            return (strpbrk($cell, ';"') !== false) ? '"' . str_replace('"', '""', $cell) . '"' : $cell;
+        }, $cells));
     }
 
     public function generateMD5()
@@ -620,7 +734,7 @@ class IndexController extends Controller
 
         $resource->appendChild($doc->createElement("extIdent", $this->generateExtIdent()));
 
-        $baseUrl = config('app.url');
+        $baseUrl = rtrim(config('app.url'), '/') . '/';
         $resource->appendChild(
             $doc->createElement(
                 "url",
