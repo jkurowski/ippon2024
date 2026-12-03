@@ -6,6 +6,8 @@ if (! function_exists('floorLevel')) {
     function floorLevel(int $number, bool $slug): string
     {
         $floorLevels = [
+            -2 => 'Poziom -2',
+            -1 => 'Poziom -1',
             0 => 'Parter',
             1 => '1 piętro',
             2 => '2 piętro',

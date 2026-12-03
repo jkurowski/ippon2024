@@ -128,7 +128,9 @@ Route::group(['namespace' => 'Front', 'prefix' => '{locale?}', 'where' => ['loca
 
         Route::get('/{slug}/pietro/{floor},{floorSlug}', 'InvestmentBuildingFloorController@index')->name('floor');
 
-        Route::get('/{slug}/{property},{propertySlug},{propertyFloor},{propertyRooms},{propertyArea}', 'InvestmentPropertyController@index')->name('property');
+        // puste pietro: stare linki do komorek i garazy z poziomow -1/-2 ("267,kl-1,,1-pokoj,...")
+        Route::get('/{slug}/{property},{propertySlug},{propertyFloor},{propertyRooms},{propertyArea}', 'InvestmentPropertyController@index')
+            ->where('propertyFloor', '[^,/]*')->name('property');
 
         Route::get('/osiedle-tempo/lokalizacja', 'Page\IndexController@temp')->name('investment.temp');
         Route::get('/osiedle-synergia/lokalizacja', 'Page\IndexController@temp2')->name('investment.temp2');
