@@ -144,9 +144,10 @@
         </nav>
 
         {{-- 16.11.2026 (p. Anna): Panel Klienta jako ikona "ludka" w miejscu zlotej
-             kreski miedzy miastami a hamburgerem. Panel jest jeszcze nieaktywny -
-             gdy ruszy, wystarczy podmienic adres ponizej. --}}
-        @php $ipClientPanelUrl = '#'; @endphp
+             kreski miedzy miastami a hamburgerem. 3.12.2026 (p. Anna): ukryta do
+             wdrozenia nowego ERP - ikona pojawi sie sama po wpisaniu adresu ponizej. --}}
+        @php $ipClientPanelUrl = null; @endphp
+        @if($ipClientPanelUrl)
         <a href="{{ $ipClientPanelUrl }}" class="ip-client-panel"
            aria-label="{{ app()->getLocale() == 'en' ? 'Customer panel' : 'Panel klienta' }}"
            title="{{ app()->getLocale() == 'en' ? 'Customer panel' : 'Panel klienta' }}">
@@ -155,6 +156,7 @@
                 <path d="M3.75 21.25c.6-4.2 4.03-7 8.25-7s7.65 2.8 8.25 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
         </a>
+        @endif
 
         <button type="button" class="ip-burger" aria-label="Menu" aria-expanded="false" aria-controls="ipMenu">
             <span></span>

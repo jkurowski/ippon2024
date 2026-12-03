@@ -3,7 +3,6 @@
 @section('meta_title', $page->title)
 @section('seo_title', $page->meta_title)
 @section('seo_description', $page->meta_description)
-@section('seo_robots', "noindex, nofollow")
 
 @section('content')
     <div id="page-content" class="invest-malczewskiego">

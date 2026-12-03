@@ -56,6 +56,8 @@
                                 <div class="row m-0 h-100 align-items-center pb-3">
                                     <div class="col-12 col-xl-7">
                                         <div class="row">
+                                            {{-- komorki i miejsca postojowe: tylko powierzchnia, cena i status (p. Anna, 3.12.2026) --}}
+                                            @if(!in_array($room->type, [2, 3, 6]))
                                             <div class="col-12 col-sm-4 property-list-item-stat mb-3 mb-lg-0 ps-0">
                                                 <img src="{{ asset('/images/floor-icon.svg') }}" alt="Ikonka piętra" class="me-3"> @lang('website.select-option-floor') {{ isset($room->floor_number) ? $room->floor_number : $room->floor->number }}
                                             </div>
@@ -67,7 +69,8 @@
                                                     @lang('website.rooms')
                                                 @endif
                                             </div>
-                                            <div class="col-12 col-sm-4 property-list-item-stat">
+                                            @endif
+                                            <div class="col-12 col-sm-4 property-list-item-stat @if(in_array($room->type, [2, 3, 6])) ps-0 @endif">
                                                 <img src="{{ asset('/images/area-icon.svg') }}" alt="Ikonka powierzchni" class="me-3"> {{$room->area}} m<sup>2</sup>
                                             </div>
                                         </div>

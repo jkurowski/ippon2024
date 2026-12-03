@@ -21,7 +21,6 @@ class SitemapController extends Controller
     private const LOCALES = ['pl', 'en'];
 
     /* strony z meta robots "noindex" - nie wolno ich podawac w mapie */
-    private const NOINDEX_INVESTMENTS = ['osiedle-malczewskiego'];
     private const NOINDEX_PAGES = ['osiedle-synergia/lokalizacja'];
 
     private const STATIC_PAGES = [
@@ -46,10 +45,9 @@ class SitemapController extends Controller
 
         $investments = Investment::with('pages')
             ->whereIn('status', [1, 3, 4])
-            ->whereNotIn('slug', self::NOINDEX_INVESTMENTS)
             ->get()
             /* planowane bez wlasnych podstron nie maja opisu, tylko kafel na liscie */
-            ->filter(fn($i) => $i->status == 1 || $i->pages->isNotEmpty());
+            ->filter(fn($i) => in_array($i->status, [1, 4]) || $i->pages->isNotEmpty());
 
         foreach ($investments as $investment) {
             $base = 'i/' . $investment->slug;

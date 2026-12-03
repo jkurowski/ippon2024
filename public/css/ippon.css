@@ -9728,6 +9728,12 @@ section.ip-gallery {
 .ip-client-panel:focus-visible {
   color: #b1834e;
 }
+/* ikona ukryta (3.12.2026) - hamburger w takim odstepie jak miasta miedzy soba */
+@media (min-width: 992px) {
+  .ip-cities + .ip-burger {
+    margin-left: 60px;
+  }
+}
 /* < 992 px miasta sa schowane, hamburger nie ma lewego marginesu */
 @media (max-width: 991.98px) {
   .ip-client-panel {

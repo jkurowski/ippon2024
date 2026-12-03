@@ -27,6 +27,9 @@
     $L = $current_locale == 'en' ? 'en' : 'pl';
     $label = ($labels[$room->type] ?? $labels[1])[$L];
 
+    /* komorki i miejsca postojowe: tylko powierzchnia, cena i status (p. Anna, 3.12.2026) */
+    $isExtra = in_array($room->type, [2, 3, 6]);
+
     $hasPromo = $room->highlighted && $room->promotion_price && $room->status == 1;
     $hasPrice = $room->price_brutto && $room->status == 1;
 
@@ -81,16 +84,18 @@
         @endif
 
         <ul class="ip-prop-stats list-unstyled">
-            @if(!is_null($floorNumber))
+            @if(!$isExtra && !is_null($floorNumber))
                 <li>
                     <img src="{{ asset('images/floor-icon.svg') }}" width="20" height="20" alt="">
                     {{ __('website.select-option-floor') }} {{ $floorNumber }}
                 </li>
             @endif
-            <li>
-                <img src="{{ asset('images/room-icon.svg') }}" width="20" height="20" alt="">
-                {{ $room->rooms }} {{ $room->rooms == 1 ? __('website.room') : __('website.rooms') }}
-            </li>
+            @if(!$isExtra)
+                <li>
+                    <img src="{{ asset('images/room-icon.svg') }}" width="20" height="20" alt="">
+                    {{ $room->rooms }} {{ $room->rooms == 1 ? __('website.room') : __('website.rooms') }}
+                </li>
+            @endif
             <li>
                 <img src="{{ asset('images/area-icon.svg') }}" width="20" height="20" alt="">
                 {{ $room->area }} m<sup>2</sup>
