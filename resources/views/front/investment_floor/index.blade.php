@@ -7,9 +7,9 @@
 @section('pageheader')
     @include('layouts.partials.property-header', [
     'title' => $investment->floor->name,
-    'header_file' => 'rooms.jpg',
+    'header_file' => $investment->file_header,
     'items' => [
-        ['uri'=> 'i/'.$investment->slug, 'title'=> $investment->name],
+        ['uri'=> $current_locale.'/i/'.$investment->slug, 'title'=> $investment->name],
         ]
     ])
 @stop

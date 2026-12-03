@@ -8,6 +8,8 @@
        $photos  kolekcja App\Models\Image (file, file_webp, name)
        $rel     grupa swipeboksa (unikalna na stronie)
        $L       jezyk (pl|en) --}}
+{{-- wpisy w galerii bez pliku (nieudany upload) pomijamy --}}
+@php($photos = $photos->filter(fn($photo) => $photo->file))
 @if($photos->isNotEmpty())
     <div class="ip-rent-gallery" data-rent-gallery>
         <div class="ip-rent-gallery-track">

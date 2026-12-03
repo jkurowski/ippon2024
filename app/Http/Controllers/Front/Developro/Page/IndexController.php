@@ -22,7 +22,7 @@ class IndexController extends Controller
     public function index($language, $slug, $page)
     {
         $investment = $this->repository->findBySlug($slug);
-        $investmentPage = $investment->investmentPage()->where('slug', $page)->first();
+        $investmentPage = $investment->investmentPage()->where('slug', $page)->firstOrFail();
         $menu_page = Page::where('id', $this->pageId)->first();
 
         return view('front.developro.page.index', [

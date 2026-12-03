@@ -28,6 +28,8 @@ Route::middleware(['restrictIp'])->group(function () {
     });
 });
 
+Route::get('/sitemap.xml', [\App\Http\Controllers\Front\SitemapController::class, 'index'])->name('sitemap');
+
 Route::group(['namespace' => 'Front', 'prefix' => '{locale?}', 'where' => ['locale' => '(?!admin)*[a-z]{2}'],], function() {
     Route::get('/', 'IndexController@index')->name('index');
 
