@@ -67,10 +67,15 @@
                                 @if($property->building)
                                     <li>Budynek: <span>{{ $property->building->name }}</span></li>
                                 @endif
+                                {{-- komorki i miejsca postojowe: bez pietra, pokoi i aneksu, jak na listach (p. Anna, 18.12.2026) --}}
+                                @if(!in_array($property->type, [2, 3, 6]))
                                 <li>Piętro: <span> @if($floor->number == 0) parter @else {{ $floor->number }} @endif</span></li>
                                 <li>Pokoje: <span>{{ $property->rooms }}</span></li>
+                                @endif
                                 <li>Powierzchnia: <span>{{ $property->area }} m<sup>2</sup></span></li>
+                                @if(!in_array($property->type, [2, 3, 6]))
                                 <li>Aneks/Kuchnia: <span>{{ kitchenType($property->kitchen_type) }}</span></li>
+                                @endif
                                 @if($property->storeroom)<li>Spiżarnia: <span>{{ $property->storeroom }}</span></li>@endif
                                 @if($property->garden_area)<li>Ogródek:<span>{{$property->garden_area}} m<sup>2</sup></span></li>@endif
                                 @if($property->balcony_area)<li>Balkon:<span>{{$property->balcony_area}} m<sup>2</sup></span></li>@endif
@@ -178,11 +183,18 @@
                                     </li>
                                 @endif
 
-                                <li>Building: <span>B4.1</span></li>
+                                @if($property->building)
+                                    {{-- nazwa budynku jest tylko po polsku ("Budynek B4.2") - w EN sam symbol --}}
+                                    <li>Building: <span>{{ trim(preg_replace('~^budynek\s*~iu', '', $property->building->name)) }}</span></li>
+                                @endif
+                                @if(!in_array($property->type, [2, 3, 6]))
                                 <li>Floor: <span> @if($floor->number == 0) Ground floor @else {{ $floor->number }} @endif</span></li>
                                 <li>Rooms: <span>{{ $property->rooms }}</span></li>
+                                @endif
                                 <li>Area: <span>{{ $property->area }} m<sup>2</sup></span></li>
+                                @if(!in_array($property->type, [2, 3, 6]))
                                 <li>Kitchen/Kitchen: <span>{{ kitchenType($property->kitchen_type) }}</span></li>
+                                @endif
                                 @if($property->storeroom)<li>Pantry: <span>{{ $property->storeroom }}</span></li>@endif
                                 @if($property->garden_area)<li>Garden:<span>{{$property->garden_area}} m<sup>2</sup></span></li>@endif
                                 @if($property->balcony_area)<li>Balcony:<span>{{$property->balcony_area}} m<sup>2</sup></span></li>@endif
